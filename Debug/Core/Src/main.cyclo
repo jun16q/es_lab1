@@ -1,9 +1,9 @@
-../Core/Src/main.c:71:5:main	1
+../Core/Src/main.c:72:5:main	1
 ../Core/Src/main.c:156:6:SystemClock_Config	4
 ../Core/Src/main.c:207:13:MX_TIM2_Init	4
 ../Core/Src/main.c:252:13:MX_GPIO_Init	1
 ../Core/Src/main.c:473:6:HAL_TIM_PeriodElapsedCallback	2
-../Core/Src/main.c:482:6:HAL_GPIO_EXTI_Callback	2
-../Core/Src/main.c:494:6:StartDefaultTask	4
-../Core/Src/main.c:519:6:StartTask02	4
-../Core/Src/main.c:546:6:Error_Handler	1
+../Core/Src/main.c:484:6:HAL_GPIO_EXTI_Callback	4
+../Core/Src/main.c:509:6:StartDefaultTask	7
+../Core/Src/main.c:548:6:StartTask02	4
+../Core/Src/main.c:575:6:Error_Handler	1

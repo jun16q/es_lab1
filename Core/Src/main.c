@@ -40,13 +40,14 @@ const osThreadAttr_t myTask02_attributes = {
   .priority = (osPriority_t) osPriorityHigh7,
 };
 /* USER CODE BEGIN PV */
-osSemaphoreId_t semTask1Handle;
 osSemaphoreId_t semTask2Handle;
 osMutexId_t ledMutexHandle;
-
-const osMutexAttr_t ledMutex_attributes = {
-  .name = "ledMutex"
-};
+const osMutexAttr_t ledMutex_attributes = { .name = "ledMutex" };
+typedef enum {
+    BUTTON_SHORT,
+    BUTTON_LONG
+} ButtonEvent_t;
+osMessageQueueId_t buttonQueueHandle;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -106,7 +107,6 @@ int main(void)
   /* USER CODE END RTOS_MUTEX */
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
-  semTask1Handle = osSemaphoreNew(1, 0, NULL); // Task1 starts locked
   semTask2Handle = osSemaphoreNew(1, 0, NULL); // Task2 starts locked
   /* USER CODE END RTOS_SEMAPHORES */
 
@@ -115,7 +115,7 @@ int main(void)
   /* USER CODE END RTOS_TIMERS */
 
   /* USER CODE BEGIN RTOS_QUEUES */
-  /* add queues, ... */
+  buttonQueueHandle = osMessageQueueNew(4, sizeof(ButtonEvent_t), NULL);
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -296,7 +296,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : PC13 */
   GPIO_InitStruct.Pin = GPIO_PIN_13;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
@@ -479,14 +479,29 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 }
 
 /* EXTI Callback for button press (Task1) */
+uint32_t button_press_tick = 0;
+
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
-	if(GPIO_Pin == GPIO_PIN_13) // User Button
+    if (GPIO_Pin == GPIO_PIN_13) // User button
     {
-		osSemaphoreRelease(semTask1Handle);
+        if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13) == GPIO_PIN_RESET)
+        {
+            button_press_tick = HAL_GetTick();
+        }
+        else
+        {
+            uint32_t press_duration = HAL_GetTick() - button_press_tick;
+            ButtonEvent_t evt;
+            if (press_duration >= 1000) {
+                evt = BUTTON_LONG;
+            } else {
+                evt = BUTTON_SHORT;
+            }
+            osMessageQueuePut(buttonQueueHandle, &evt, 0, 0);
+        }
     }
 }
-
 /* USER CODE END 4 */
 
 /* USER CODE BEGIN Header_StartDefaultTask */
@@ -494,17 +509,31 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
+  ButtonEvent_t evt;
   /* Infinite loop */
   for(;;)
   {
-	  if(osSemaphoreAcquire(semTask1Handle, osWaitForever) == osOK)
+	  if (osMessageQueueGet(buttonQueueHandle, &evt, NULL, osWaitForever) == osOK)
 	  {
-		  if(osMutexAcquire(ledMutexHandle, osWaitForever) == osOK)
+		  if (osMutexAcquire(ledMutexHandle, osWaitForever) == osOK)
 		  {
-			  for(int i=0; i<10; i++)
+			  if (evt == BUTTON_SHORT)
 			  {
-				  HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
-				  osDelay(500);
+				  // 5s, 1Hz
+				  for (int i=0; i<10; i++)
+				  {
+					  HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
+	                  osDelay(500);
+	              }
+			  }
+			  else if (evt == BUTTON_LONG)
+			  {
+				  // 5s, 10Hz
+				  for (int i=0; i<100; i++)
+				  {
+					  HAL_GPIO_TogglePin(LED2_GPIO_Port, LED2_Pin);
+					  osDelay(50);
+				  }
 			  }
 			  HAL_GPIO_WritePin(LED2_GPIO_Port, LED2_Pin, GPIO_PIN_RESET);
 			  osMutexRelease(ledMutexHandle);
